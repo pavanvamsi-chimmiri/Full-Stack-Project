@@ -46,20 +46,28 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit, auth = true)
     );
   }
 
-  if (res.status === 401) {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("equity-auth");
-      document.cookie = "auth_token=; path=/; max-age=0";
-      if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/signup")) {
-        window.location.href = "/login";
-      }
-    }
-    throw new ApiError("Session expired. Please sign in again.", 401);
-  }
-
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: `Request failed (${res.status})` }));
     const detail = typeof error.detail === "string" ? error.detail : `HTTP ${res.status}`;
+
+    // Auth endpoints return 401 for bad credentials — show that message, not "session expired".
+    const isAuthAttempt =
+      endpoint.startsWith("/auth/login") || endpoint.startsWith("/auth/register");
+
+    if (res.status === 401 && !isAuthAttempt) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("equity-auth");
+        document.cookie = "auth_token=; path=/; max-age=0";
+        if (
+          !window.location.pathname.startsWith("/login") &&
+          !window.location.pathname.startsWith("/signup")
+        ) {
+          window.location.href = "/login";
+        }
+      }
+      throw new ApiError("Session expired. Please sign in again.", 401);
+    }
+
     throw new ApiError(detail, res.status);
   }
 
